@@ -9,14 +9,20 @@ import getpass
 
 def check_thefuck_installed():
     """检查是否已安装thefuck"""
+    # 首先尝试使用importlib检查
     try:
-        subprocess.run(["thefuck", "--version"], 
-                      stdout=subprocess.PIPE, 
-                      stderr=subprocess.PIPE,
-                      check=False)
+        import thefuck
         return True
-    except FileNotFoundError:
-        return False
+    except ImportError:
+        # 作为备选，尝试使用命令行工具
+        try:
+            subprocess.run(["thefuck", "--version"], 
+                          stdout=subprocess.PIPE, 
+                          stderr=subprocess.PIPE,
+                          check=False)
+            return True
+        except FileNotFoundError:
+            return False
 
 def get_thefuck_rules_dir():
     """获取thefuck规则目录路径"""
@@ -92,7 +98,7 @@ def copy_rule_file():
     
     # 目标目录
     target_dir = get_thefuck_rules_dir()
-    target_file = target_dir / "ai_assistant.py"
+    target_file = target_dir / "ai_rule.py"
     
     # 复制文件
     shutil.copy2(rule_file, target_file)

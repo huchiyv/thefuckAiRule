@@ -1,5 +1,7 @@
 import os
+import sys
 import json
+import re
 import platform
 import requests
 import importlib.util
@@ -19,7 +21,7 @@ if is_thefuck_installed():
 # 配置
 AI_API_URL = os.environ.get('THEFUCK_AI_API_URL', 'https://api.siliconflow.cn/v1/chat/completions')
 AI_API_KEY = os.environ.get('THEFUCK_AI_API_KEY', '')
-AI_MODEL = os.environ.get('THEFUCK_AI_MODEL', 'Qwen/QwQ-32B')
+AI_MODEL = os.environ.get('THEFUCK_AI_MODEL', 'deepseek-ai/DeepSeek-V3')
 REQUEST_TIMEOUT = 10  # 秒
 
 # 可选配置
@@ -32,7 +34,7 @@ _env_setup_attempted = False
 
 def check_env_setup():
     """检查环境变量设置并提示用户设置（如需要）"""
-    global _env_setup_attempted
+    global _env_setup_attempted, AI_API_KEY, AI_API_URL, AI_MODEL
     
     # 如果已经尝试过设置，或已经设置了API密钥，则跳过
     if _env_setup_attempted or AI_API_KEY:
@@ -66,7 +68,6 @@ def check_env_setup():
         set_environment_variable("THEFUCK_AI_MODEL", api_model, permanent)
         
         # 更新全局变量
-        global AI_API_KEY, AI_API_URL, AI_MODEL
         AI_API_KEY = api_key
         AI_API_URL = api_url
         AI_MODEL = api_model
@@ -79,6 +80,10 @@ def ask_ai_if_command_failed(command):
     """使用AI判断命令是否执行失败"""
     system_info = get_system_info()
     
+    # 净化命令和输出，移除敏感信息
+    sanitized_script = sanitize_command(command.script)
+    sanitized_output = sanitize_output(command.output)
+    
     # 准备发送给AI的消息，用于判断命令是否失败
     messages = [
         {
@@ -88,8 +93,8 @@ def ask_ai_if_command_failed(command):
         {
             "role": "user",
             "content": f"""
-命令: {command.script}
-命令输出: {command.output}
+命令: {sanitized_script}
+命令输出: {sanitized_output}
 系统信息: {json.dumps(system_info)}
 
 请判断上面的命令是否执行失败，只回答 'yes' 或 'no'。
@@ -199,9 +204,65 @@ def get_system_info():
     return info
 
 
+def sanitize_command(command_text):
+    """
+    净化命令，移除可能包含的敏感信息
+    - 移除明显的密码和令牌模式
+    - 掩盖绝对路径中的用户名
+    """
+    # 替换常见的密码和令牌模式
+    sanitized = re.sub(r'(password|passwd|pwd|token|secret|key|credential)s?\s*[=:]\s*["\']?[\w\-\.]+["\']?', 
+                       r'\1=***REDACTED***', 
+                       command_text, 
+                       flags=re.IGNORECASE)
+    
+    # 替换可能的主目录绝对路径 (~/用户名/ 或 /home/用户名/ 或 C:\Users\用户名\)
+    sanitized = re.sub(r'(/home/[\w\-]+|~/[\w\-]*|C:\\Users\\[\w\-]+)', 
+                       r'/home/user', 
+                       sanitized)
+    
+    return sanitized
+
+def sanitize_output(output_text):
+    """
+    净化输出，移除可能包含的敏感信息
+    - 限制输出长度
+    - 移除IP地址、主机名、邮件地址等
+    - 移除绝对路径中的用户名
+    """
+    # 限制输出长度，避免发送过多数据
+    if len(output_text) > 500:
+        output_text = output_text[:500] + "... [输出被截断]"
+    
+    # 替换IP地址
+    sanitized = re.sub(r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}', 
+                       r'xxx.xxx.xxx.xxx', 
+                       output_text)
+    
+    # 替换邮箱地址
+    sanitized = re.sub(r'[\w\.-]+@[\w\.-]+', 
+                       r'user@example.com', 
+                       sanitized)
+    
+    # 替换可能的主目录绝对路径
+    sanitized = re.sub(r'(/home/[\w\-]+|~/[\w\-]*|C:\\Users\\[\w\-]+)', 
+                       r'/home/user', 
+                       sanitized)
+    
+    # 替换主机名
+    sanitized = re.sub(r'(on|at|@)\s+[\w\-\.]+', 
+                       r'\1 hostname', 
+                       sanitized)
+    
+    return sanitized
+
 def query_ai_for_correction(command):
     """向AI API发送请求，获取修正建议"""
     system_info = get_system_info()
+    
+    # 净化命令和输出，移除敏感信息
+    sanitized_script = sanitize_command(command.script)
+    sanitized_output = sanitize_output(command.output)
     
     # 准备发送给AI的消息
     messages = [
@@ -212,8 +273,8 @@ def query_ai_for_correction(command):
         {
             "role": "user",
             "content": f"""
-错误命令: {command.script}
-命令输出: {command.output}
+错误命令: {sanitized_script}
+命令输出: {sanitized_output}
 系统信息: {json.dumps(system_info)}
 
 请分析上面的错误命令和输出，只返回一个修正后的命令字符串，不要添加任何解释或其他文本。
@@ -281,8 +342,33 @@ def get_new_command(command):
     if not corrected_command:
         return None
     
-    print("\033[36m✨✨✨ AI 提示 ✨✨✨\033[0m")
-    print("\033[32m>>> 这是 AI 生成的修复命令 <<<\033[0m")
-    print("\033[35m✨✨✨✨✨✨✨✨✨✨\033[0m")
+    # 在标准错误流上打印消息，不影响命令本身
+    # 使用简单的输出格式，避免特殊字符
+    print("AI rule: 找到修复命令", file=sys.stderr)
     
-    return corrected_command
+    # 检测当前操作系统
+    system = platform.system()
+    
+    # 为不同的shell环境处理命令
+    if system == "Windows":
+        # Windows (PowerShell) 环境
+        # 在PowerShell中，命令被传递给Invoke-Expression (iex)
+        return corrected_command
+    else:
+        # Linux/macOS 环境 (bash/zsh)
+        # 在这些环境中，命令通过eval执行
+        # 需要确保命令中的特殊字符不会被错误解释
+        
+        # 检查是否包含可能导致解析问题的特殊字符
+        special_chars = ['>', '<', '|', ';', '&', '(', ')', '{', '}', '[', ']', '$', '`', '"', "'", '\\']
+        has_special_chars = any(char in corrected_command for char in special_chars)
+        
+        if has_special_chars:
+            # 对于包含特殊字符的命令，我们使用单引号来保护整个命令
+            # 但需要先处理命令中已有的单引号
+            # 在bash/zsh中，单引号内的内容不会被解释，除了单引号本身
+            escaped_command = corrected_command.replace("'", "'\\''")
+            return f"'{escaped_command}'"
+        else:
+            # 如果没有特殊字符，直接返回命令
+            return corrected_command

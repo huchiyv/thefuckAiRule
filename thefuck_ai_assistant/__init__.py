@@ -8,7 +8,7 @@ from .rule import ask_ai_if_command_failed
 from .rule import get_new_command
 from .rule import match
 
-__version__ = "0.1.0"
+__version__ = "0.1.7"
 __all__ = [
     "install",
     "AI_API_URL",

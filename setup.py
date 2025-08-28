@@ -1,14 +1,14 @@
 from setuptools import setup, find_packages
 
 setup(
-    name="thefuck-ai-assistant",
-    version="0.1.0",
-    author="TheFuck AI Assistant",
-    author_email="your.email@example.com",
+    name="thefuck-ai-rule",
+    version="0.1.7",  # 更新版本号
+    author="huchiyv",
+    author_email="14727672368@163.com",
     description="AI-powered command correction assistant for thefuck",
-    long_description=open("README.md").read(),
+    long_description=open("README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
-    url="https://github.com/yourusername/thefuck-ai-assistant",
+    url="https://github.com/huchiyv/thefuckAiRule",
     packages=find_packages(),
     classifiers=[
         "Programming Language :: Python :: 3",

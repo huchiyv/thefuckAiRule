@@ -3,12 +3,12 @@ requires = ["setuptools>=42", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "thefuck-ai-assistant"
-version = "0.1.0"
+name = "thefuck-ai-rule"
+version = "0.1.7"  # 更新版本号
 description = "AI-powered command correction assistant for thefuck"
 readme = "README.md"
 authors = [
-    {name = "TheFuck AI Assistant", email = "your.email@example.com"}
+    {name = "huchiyv", email = "14727672368@163.com"}
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -23,3 +23,6 @@ dependencies = [
 
 [project.scripts]
 thefuck-ai-install = "thefuck_ai_assistant.installer:main"
+
+[tool.setuptools]
+packages = ["thefuck_ai_assistant"]
